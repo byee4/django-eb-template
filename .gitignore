@@ -34,6 +34,5 @@ media/
 .elasticbeanstalk/*.cfg.yml
 .elasticbeanstalk/logs/
 
-# Agent audit log (local) and kit-install backups
+# Agent audit log (local)
 logs/agent/*.jsonl
-*.bak-*

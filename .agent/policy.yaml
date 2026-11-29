@@ -12,9 +12,8 @@ enforcement:
   - ~/.aws/**
   - ~/.ssh/**
   - logs/agent/**
+  # Agent config, plus files that change security or production deploys.
   ask_write_paths:
-  - AGENTS.md
-  - CLAUDE.md
   - .agent/**
   - .agents/**
   - .claude/**
@@ -25,22 +24,13 @@ enforcement:
   - config/settings.py
   - accounts/permissions.py
   - accounts/middleware.py
-  - .env.example
   - .ebextensions/**
   - .elasticbeanstalk/**
   - .platform/**
   - Dockerrun.aws.json
   - Dockerfile
-  - docker-compose.yml
   - scripts/deploy.sh
   - scripts/one_time_setup.sh
-  - requirements.txt
-  - pyproject.toml
-  - uv.lock
-  - Makefile
-  - scripts/create_project.py
-  - scripts/lib/**
-  - .dockerignore
   deny_read_paths:
   - .env
   - .env.[!e]*
@@ -48,32 +38,34 @@ enforcement:
   - ~/.ssh/**
   - '**/*.pem'
   deny_commands:
-  - \bgit\s+push\b.*(\s-f\b|--force)
-  - \bgit\s+push\b.*\b(main|master)\b
-  - \bgit\s+push\s+\S+\s+HEAD:(main|master)\b
-  - \bgit\s+reset\s+--hard\s+origin
-  - \bgit\s+commit\b.*--no-verify
+  # Shell access to .env (path rules only cover file tools); .env.example is fine.
+  - '(^|[\s<>=;&|(/"])(\./)?\.env(?!\.example)(\.[\w-]+)?($|[\s;&|)"])'
+  - \bgit(\s+-C\s+\S+)*\s+push\b.*(\s-f\b|--force)
+  - \bgit(\s+-C\s+\S+)*\s+push\b.*\b(main|master)\b
+  - \bgit(\s+-C\s+\S+)*\s+push\s+\S+\s+HEAD:(main|master)\b
+  - \bgit(\s+-C\s+\S+)*\s+reset\s+--hard\s+origin
+  - \bgit(\s+-C\s+\S+)*\s+commit\b.*--no-verify
   - \bcurl\b[^|]*\|\s*(ba|z)?sh\b
   - \bchmod\s+-R\s+777\b
-  - \bgit\s+config\b.*core\.hooksPath
-  - \beb\s+terminate\b
-  - \baws\s+rds\s+delete
-  - \baws\s+elasticbeanstalk\s+terminate
-  - \baws\s+ecr\s+(batch-delete-image|delete-repository)
+  - \bgit(\s+-C\s+\S+)*\s+config\b.*core\.hooksPath
+  - \beb\b.*\bterminate\b
+  - \baws\b.*\brds\s+delete
+  - \baws\b.*\belasticbeanstalk\s+terminate
+  - \baws\b.*\becr\s+(batch-delete-image|delete-repository)
   - \bmanage\.py\s+flush\b
+  # Ask only before outward or hard-to-undo actions. Codex can't ask from a hook, so
+  # .codex/rules/policy.rules prompts there; asks it doesn't cover are denied under Codex.
   ask_commands:
-  - \bgit\s+push\b
-  - \bpip3?\s+install\b
-  - \buv\s+(add|remove|pip\s+install)\b
-  - \bconda\s+install\b
-  - \bmamba\s+install\b
-  - \bnpm\s+(i|install)\b
+  - \bgit(\s+-C\s+\S+)*\s+push\b
+  - \bgit(\s+-C\s+\S+)*\s+tag\b
+  - \bgit(\s+-C\s+\S+)*\s+reset\s+--hard\b
+  - \bgit(\s+-C\s+\S+)*\s+clean\b
+  - \bgit(\s+-C\s+\S+)*\s+(checkout|restore)\s+\.(\s|$)
+  - \brm\s+-[a-zA-Z]*[rR]
   - \bgh\s+pr\s+merge\b
-  - \bgit\s+rebase\b
-  - \brm\s+-[a-zA-Z]*r
+  - \bgh\s+(repo|secret|release)\b
   - scripts/(deploy|one_time_setup)\.sh
   - \bmake\s+deploy-
-  - \beb\s+(deploy|setenv|create|scale|swap)
+  - \beb\b.*\b(deploy|setenv|create|scale|swap)\b
   - \baws\s+
   - \bdocker\s+push\b
-  - \bgh\s+(repo|secret|release)\b

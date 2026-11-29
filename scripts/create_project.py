@@ -22,8 +22,8 @@ from pathlib import Path
 
 TEMPLATE_ROOT = Path(__file__).resolve().parents[1]
 
-# Never copied: version control, environments, caches, local data, installed agent config
-# (reinstalled fresh from .agent/install/), and the generator itself.
+# Never copied: version control, environments, caches, local data, personal Claude Code state
+# (settings.local.json, worktrees), and the generator itself.
 EXCLUDED_NAMES = {
     ".git",
     ".venv",
@@ -34,8 +34,8 @@ EXCLUDED_NAMES = {
     ".mypy_cache",
     ".DS_Store",
     ".env",
-    ".claude",
-    ".codex",
+    "settings.local.json",
+    "worktrees",
     ".codebase-memory",
     "db.sqlite3",
     "staticfiles",
@@ -43,7 +43,7 @@ EXCLUDED_NAMES = {
     "create_project.py",
     "test_create_project.py",
 }
-EXCLUDED_PATTERNS = (re.compile(r"\.pyc$"), re.compile(r"\.bak-\d+$"), re.compile(r"\.jsonl$"))
+EXCLUDED_PATTERNS = (re.compile(r"\.pyc$"), re.compile(r"\.jsonl$"))
 
 SECRET_PLACEHOLDER = "REPLACE_ME_GENERATE_LOCAL_KEY"
 
@@ -80,7 +80,7 @@ def copy_template(target: Path) -> None:
             if name in EXCLUDED_NAMES or any(p.search(name) for p in EXCLUDED_PATTERNS)
         }
 
-    shutil.copytree(TEMPLATE_ROOT, target, ignore=ignore)
+    shutil.copytree(TEMPLATE_ROOT, target, ignore=ignore, symlinks=True)  # keep .claude/skills links
 
 
 def rename(target: Path, slug: str, name: str) -> None:
@@ -171,7 +171,6 @@ def main(argv: list[str] | None = None) -> int:
     rename(target, args.slug, args.name)
     strip_template_only(target)
     write_env(target)
-    run(["bash", "scripts/install_agent_kit.sh"], target, stdout=subprocess.DEVNULL)
     run(["git", "init", "-q", "-b", "main"], target)
     commit(target, f"Create {args.name} from django-eb-template")
     install_commit_hooks(target)

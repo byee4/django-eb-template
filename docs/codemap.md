@@ -19,8 +19,8 @@ Where things live in this project. Keep this current as the code changes.
 | `Makefile` | `setup`, `run`, `verify`, `lock`, `deploy-test`/`deploy-prod` |
 | `.env.example` | All env vars with docstrings |
 | `AGENTS.md`, `CLAUDE.md` | Agent instructions (CLAUDE.md imports AGENTS.md) |
-| `.agents/skills/` | Agent runbooks (`ship-change`, `deploy`); mirrored to `.claude/skills/` |
-| `.agent/` | Agent control plane: hooks, `policy.yaml`, `done.sh`, `install/` |
+| `.agents/skills/` | Agent runbooks (`ship-change`, `deploy`); `.claude/skills/` links to them |
+| `.agent/` | Agent hooks, `policy.yaml`, `done.sh`; wired up in `.claude/settings.json` and `.codex/` |
 | `tests/` | Agent-kit self-test, production settings checks, generator test |
 | `.mcp.json` | Declares the codebase-memory MCP server (opt-in per project) |
 
@@ -75,4 +75,3 @@ Where things live in this project. Keep this current as the code changes.
 - `scripts/lib/aws_env.sh` — picks test/prod and derives that environment's AWS names
 - `scripts/one_time_setup.sh test|prod` — ECR, RDS, EB app + env, HTTPS (CloudFront or ACM), env vars (with prompts)
 - `scripts/deploy.sh test|prod` — build + push exact image tag, migrate, package bundle, deploy
-- `scripts/install_agent_kit.sh` — puts `.agent/install/` (Claude/Codex config, CI, Dependabot, pre-commit) in place

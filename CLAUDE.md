@@ -1,6 +1,6 @@
 @AGENTS.md
 
 ## Claude Code specifics
-- Hooks, permission rules and the Bash sandbox are in `.claude/settings.json`
-  (installed from `.agent/install/` by `scripts/install_agent_kit.sh`). Check with `/hooks`.
-- Skills are mirrored from `.agents/skills/` into `.claude/skills/`; edit the canonical copy.
+- Hooks, permission rules and the Bash sandbox are in `.claude/settings.json`. Check with `/hooks`.
+- `.claude/skills/<name>` are symlinks to `.agents/skills/<name>`; edit the canonical copy, and
+  add a symlink when you add a skill.

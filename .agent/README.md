@@ -1,25 +1,32 @@
-# .agent — the agent control plane (agent kit, Sept 2026)
+# .agent — agent hooks and policy
 
-Enforcement for every coding agent (Claude Code, Codex, any wrapper) and for humans, so that
-rules in `AGENTS.md` are not just advice.
+Enforcement shared by Claude Code, Codex and humans, so the rules in `AGENTS.md` are not just
+advice.
 
 | Piece | What it does | Wired into |
 |---|---|---|
-| `hooks/pre_tool_guard.py` | Blocks/asks on risky shell commands and file access using `policy.yaml` | Claude Code + Codex `PreToolUse` |
-| `hooks/post_edit_check.sh` | Fast lint/parse of the file just edited; problems go back to the agent | `PostToolUse` |
-| `hooks/stop_gate.sh` | The agent can't finish while `done.sh` fails | `Stop` |
-| `policy.yaml` | deny / ask rules (paths, commands) | the guard |
-| `done.sh` | Definition of done: the same checks run by the Stop hook, CI, and humans | Stop hook, CI |
-| `install/` | Protected config copied into place by `scripts/install_agent_kit.sh` | — |
+| `hooks/pre_tool_guard.py` | Denies or asks on risky commands and file access, from `policy.yaml` | `PreToolUse` in `.claude/settings.json` and `.codex/hooks.json` |
+| `hooks/post_edit_check.sh` | Lints or parses the file just edited; problems go back to the agent | `PostToolUse` |
+| `hooks/stop_gate.sh` | The agent can't finish while `done.sh` fails (exit 2) | `Stop` |
+| `policy.yaml` | deny / ask rules for paths and commands | the guard |
+| `done.sh` | Definition of done, run by the Stop hook, CI and humans | Stop hook, CI |
 
-`install/` holds (dot-less, mapped by the installer) `claude/settings.json` (permission rules, Bash sandbox, hooks, bypass mode
-disabled, project MCP servers not auto-enabled), `codex/hooks.json` (same hooks; asks become
-denies because Codex hooks can't ask), `pre-commit-config.yaml` (ruff, gitleaks, hygiene, skills
-sync), and `github/` (CI, Dependabot with cooldown, CODEOWNERS for the control plane, PR template
-with AI-authorship disclosure). Install with `bash scripts/install_agent_kit.sh`.
+Around it: `.claude/settings.json` (permission rules, Bash sandbox, hooks),
+`.codex/hooks.json` (same hooks) and `.codex/rules/policy.rules` (Codex hooks can't ask, so
+these rules make Codex prompt before the same commands the guard asks about; the guard runs
+with `GUARD_ASK_MODE=codex` and leaves those commands to the rules). Codex runs project hooks
+only after you trust the project and review the hooks in `/hooks`.
 
-Layers, fastest first: post-edit hook (ms) → guard (ms) → pre-commit (s) → Stop gate / CI (min) →
-human review. Every agent mistake you catch should become a test or a policy rule, not only a
-new line in `AGENTS.md`. Tune the policy from `python3 scripts/agent_audit_report.py`.
+Ask rules cover outward or hard-to-undo actions only (push, publish, release, discarding
+uncommitted work, recursive deletes) plus edits to this control plane. Everything else is
+left to Claude Code's auto mode and the sandboxes. `tests/test_agent_kit.py` fails if the
+wiring breaks, the guard stops enforcing, or the Codex rules drift from `policy.yaml`.
 
-Audit log: denied/asked tool calls are appended to `logs/agent/audit.jsonl` (git-ignored).
+Limits: shell commands are matched by regex, so treat the guard as a tripwire, not a boundary.
+It catches the common forms (including `git -C dir push` and shell access to `.env`), but the
+real boundaries are Claude Code's Bash sandbox and permission rules and Codex's sandbox. Under
+Codex the guard defers to `.codex/rules` only for plain single commands; compound commands,
+pipes and expansions that need approval are stopped so the user can run them.
+
+Denied and asked calls are logged to `logs/agent/audit.jsonl` (git-ignored); see which rules
+fire most with `python3 scripts/agent_audit_report.py`.

@@ -6,13 +6,14 @@
           {
             "type": "command",
             "timeout": 30,
-            "command": "GUARD_ASK_MODE=deny python3 \"$(git rev-parse --show-toplevel)\"/.agent/hooks/pre_tool_guard.py"
+            "command": "GUARD_ASK_MODE=codex python3 \"$(git rev-parse --show-toplevel)\"/.agent/hooks/pre_tool_guard.py"
           }
         ]
       }
     ],
     "PostToolUse": [
       {
+        "matcher": "apply_patch|Edit|Write",
         "hooks": [
           {
             "type": "command",
