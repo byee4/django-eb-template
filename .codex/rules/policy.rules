@@ -1,0 +1,18 @@
+# Codex command approvals (Codex hooks can't ask). The guard asks about the same commands
+# (ask_commands in .agent/policy.yaml) and, under Codex, defers only to the rules below; an ask
+# with no rule here is denied. Check a command with:
+#   codex execpolicy check --rules .codex/rules/policy.rules -- git push origin x
+prefix_rule(pattern = ["git", "push"], decision = "prompt")
+prefix_rule(pattern = ["git", "tag"], decision = "prompt")
+prefix_rule(pattern = ["git", "reset", "--hard"], decision = "prompt")
+prefix_rule(pattern = ["git", "clean"], decision = "prompt")
+prefix_rule(pattern = ["git", ["checkout", "restore"], "."], decision = "prompt")
+prefix_rule(pattern = ["rm", ["-r", "-rf", "-fr", "-R", "-Rf"]], decision = "prompt")
+prefix_rule(pattern = ["gh", "pr", "merge"], decision = "prompt")
+prefix_rule(pattern = ["gh", ["release", "repo", "secret"]], decision = "prompt")
+prefix_rule(pattern = [["scripts/deploy.sh", "scripts/one_time_setup.sh"]], decision = "prompt")
+prefix_rule(pattern = ["bash", ["scripts/deploy.sh", "scripts/one_time_setup.sh"]], decision = "prompt")
+prefix_rule(pattern = ["make", ["deploy-test", "deploy-prod"]], decision = "prompt")
+prefix_rule(pattern = ["eb", ["deploy", "setenv", "create", "scale", "swap"]], decision = "prompt")
+prefix_rule(pattern = ["aws"], decision = "prompt")
+prefix_rule(pattern = ["docker", "push"], decision = "prompt")

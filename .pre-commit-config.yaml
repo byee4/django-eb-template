@@ -1,5 +1,5 @@
 # Same gates for every author (human or any agent). Revs current as of Oct 2026;
-# scripts/install_agent_kit.sh runs `pre-commit autoupdate` on install. gitleaks needs Go
+# bump them with `pre-commit autoupdate` (Dependabot doesn't). gitleaks needs Go
 # (pre-commit bootstraps it) — use id `gitleaks-docker` or `gitleaks-system` if you prefer.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -24,11 +24,3 @@ repos:
     rev: v8.30.0
     hooks:
       - id: gitleaks
-  - repo: local
-    hooks:
-      - id: agent-skills-in-sync
-        name: .claude/skills mirrors .agents/skills
-        entry: bash -c '[ ! -d .claude/skills ] || diff -r .agents/skills .claude/skills'
-        language: system
-        pass_filenames: false
-        files: "^(\\.agents|\\.claude)/skills/"

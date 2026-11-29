@@ -7,20 +7,21 @@ ROOT="${PROJECT_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 PY=python3; [[ -x "$ROOT/.venv/bin/python" ]] && PY="$ROOT/.venv/bin/python"  # pyyaml is a dev dep
 files=("$@")
 if [[ ${#files[@]} -eq 0 && ! -t 0 ]]; then
-  mapfile -t files < <(python3 -c '
+  # while-read, not mapfile: macOS ships Bash 3.2
+  while IFS= read -r f; do files+=("$f"); done < <(python3 -c '
 import json, re, sys
 try: d = json.load(sys.stdin)
 except Exception: sys.exit(0)
 ti = d.get("tool_input") or {}
 for k in ("file_path", "notebook_path"):
     if ti.get(k): print(ti[k])
-for k in ("patch", "input"):
+for k in ("patch", "input", "command"):
     if isinstance(ti.get(k), str):
-        for m in re.findall(r"^\*\*\* (?:Add|Update) File: (.+)$", ti[k], re.M): print(m.strip())
+        for m in re.findall(r"^\*\*\* (?:(?:Add|Update) File|Move to): (.+)$", ti[k], re.M): print(m.strip())
 ' 2>/dev/null)
 fi
 out=""
-for f in "${files[@]}"; do
+for f in ${files[@]+"${files[@]}"}; do  # Bash 3.2 + set -u: empty array
   [[ -f "$f" ]] || continue
   case "$f" in
     *.py)  command -v ruff >/dev/null && { ruff format -q "$f" 2>/dev/null; out+=$(ruff check --fix -q "$f" 2>&1); } ;;

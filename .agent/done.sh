@@ -14,5 +14,4 @@ run "${PY[@]}" -m mypy .
 run "${PY[@]}" manage.py check
 run "${PY[@]}" manage.py makemigrations --check --dry-run
 run "${PY[@]}" -m pytest -q
-"${PY[@]}" -m pytest -q -p no:cacheprovider tests/test_agent_kit.py >/dev/null 2>&1 || { echo 'FAILED: agent kit self-test (tests/test_agent_kit.py)'; fail=1; }
 exit $fail

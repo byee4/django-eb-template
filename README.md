@@ -95,7 +95,7 @@ config/       Django settings, URLs, WSGI
 main/         Hello-world app + /healthz/
 chat/         NRP streaming chat (login required)
 accounts/     Globus allowlist, audit-log and OAuth-recovery middleware
-scripts/      one_time_setup.sh, deploy.sh, bootstrap_*.sh, install_agent_kit.sh
+scripts/      one_time_setup.sh, deploy.sh, bootstrap_*.sh
 docs/         codemap.md, globus_setup.md, deployment.md, specs/
 .ebextensions/ .elasticbeanstalk/ .platform/   Elastic Beanstalk config
 AGENTS.md     Instructions for AI agents and humans (CLAUDE.md imports it)

@@ -1,9 +1,9 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help setup run dev migrate test lint format typecheck verify lock agent-kit deploy-test deploy-prod
+.PHONY: help setup run dev migrate test lint format typecheck verify lock hooks deploy-test deploy-prod
 
 help:
-	@printf '%s\n' 'Targets: setup run dev migrate test lint format typecheck verify lock agent-kit deploy-test deploy-prod'
+	@printf '%s\n' 'Targets: setup run dev migrate test lint format typecheck verify lock hooks deploy-test deploy-prod'
 
 setup:  ## install the locked runtime and dev dependencies into .venv
 	uv sync --all-groups
@@ -37,8 +37,8 @@ lock:  ## after dependency changes: refresh uv.lock and Docker's requirements.tx
 	uv lock
 	uv export --frozen --no-dev --no-hashes --no-emit-project --output-file requirements.txt
 
-agent-kit:
-	scripts/install_agent_kit.sh
+hooks:  ## install the git pre-commit hook (same checks as CI)
+	uvx pre-commit install
 
 deploy-test:
 	scripts/deploy.sh test
