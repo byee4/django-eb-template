@@ -16,8 +16,9 @@ description: Make a feature or bug-fix change end to end in this repo — spec, 
 5. **Implement** the smallest change that makes the test pass. Touch only what the task needs.
 6. **Definition of done.** Run `bash .agent/done.sh` and fix everything it reports. Paste its output.
 7. **Docs.** Update `README.md` / `docs/codemap.md` if a public surface or layout changed.
-8. **PR.** Commit as `<area>: <imperative summary>`, push the branch (a human approves the push),
-   and open a PR using the template: what/why, spec link, agent + model used, pasted evidence, risks.
+8. **PR.** Commit as `<area>: <imperative summary>`, push the branch
+   and open a PR (neither needs approval) using the template: what/why, spec link, agent + model used, pasted evidence, risks.
+   Fix CI failures and review comments with new commits. A human reviews and merges.
 
-Never: push to `main`, force-push, skip hooks (`--no-verify`), edit the agent control plane
+Never: merge or approve a PR unasked, push to `main`, force-push, skip hooks (`--no-verify`), edit the agent control plane
 (`.agent/`, `.agents/`, `.claude/`, `.codex/`, `AGENTS.md`, `.github/`) without the user asking.

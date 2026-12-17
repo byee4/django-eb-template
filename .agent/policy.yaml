@@ -37,14 +37,17 @@ enforcement:
   - ~/.aws/credentials
   - ~/.ssh/**
   - '**/*.pem'
+  # `git push` is judged by .agent/hooks/git_push.py. Feature branches go through. Pushing these
+  # branches (or origin's default branch), force-pushing and --no-verify are denied. Tags, deletes,
+  # other remotes and ask_branches ask.
+  protected_branches: [main, master]
+  ask_branches: [gh-pages, production, staging, release/*, deploy/*]
   deny_commands:
   # Shell access to .env (path rules only cover file tools); .env.example is fine.
   - '(^|[\s<>=;&|(/"])(\./)?\.env(?!\.example)(\.[\w-]+)?($|[\s;&|)"])'
-  - \bgit(\s+-C\s+\S+)*\s+push\b.*(\s-f\b|--force)
-  - \bgit(\s+-C\s+\S+)*\s+push\b.*\b(main|master)\b
-  - \bgit(\s+-C\s+\S+)*\s+push\s+\S+\s+HEAD:(main|master)\b
   - \bgit(\s+-C\s+\S+)*\s+reset\s+--hard\s+origin
   - \bgit(\s+-C\s+\S+)*\s+commit\b.*--no-verify
+  - \bgit(\s+-C\s+\S+)*\s+commit\b[^;&|\n]*\s-[aeiopqsuvz]*n
   - \bcurl\b[^|]*\|\s*(ba|z)?sh\b
   - \bchmod\s+-R\s+777\b
   - \bgit(\s+-C\s+\S+)*\s+config\b.*core\.hooksPath
@@ -56,14 +59,21 @@ enforcement:
   # Ask only before outward or hard-to-undo actions. Codex can't ask from a hook, so
   # .codex/rules/policy.rules prompts there; asks it doesn't cover are denied under Codex.
   ask_commands:
-  - \bgit(\s+-C\s+\S+)*\s+push\b
-  - \bgit(\s+-C\s+\S+)*\s+tag\b
+  # GitHub: pushing a branch, opening a PR, commenting and filing issues need no approval. Merging,
+  # approving, publishing and changing repository settings do.
+  - \bgh\s+pr(\s+(-R|--repo)[\s=]\S+)*\s+merge\b
+  - \bgh\s+pr(\s+(-R|--repo)[\s=]\S+)*\s+review\b[^;&|\n]*\s(-a|--approve)\b
+  - \bgh\s+(release|repo|secret|variable|auth|gist|ruleset)(\s+(-R|--repo)[\s=]\S+)*\s+(?!(list|view|status|clone|download|check|verify)\b)\w
+  - \bgh\s+workflow(\s+(-R|--repo)[\s=]\S+)*\s+(disable|enable|run)\b
+  - \bgh\s+issue(\s+(-R|--repo)[\s=]\S+)*\s+delete\b
+  - '(?i)\bgh\s+api\b[^\n]*\s(-X\s*|--method[\s=]+)["'']?(PUT|PATCH|DELETE)\b'
+  - (?i)\bgh\s+api\b(?![^;&|\n]*(\bgraphql\b|/(comments|replies)\b|\s(-X\s*|--method[\s=]+)GET\b))[^;&|\n]*\s(-f|-F|--field|--raw-field|--input|-X\s*POST|--method[\s=]+POST)\b
+  - (?is)\bgh\s+api\s+graphql\b.*\bmutation\b
+  - \bgit(\s+-C\s+\S+)*\s+remote\s+(add|set-url)\b
   - \bgit(\s+-C\s+\S+)*\s+reset\s+--hard\b
   - \bgit(\s+-C\s+\S+)*\s+clean\b
   - \bgit(\s+-C\s+\S+)*\s+(checkout|restore)\s+\.(\s|$)
   - \brm\s+-[a-zA-Z]*[rR]
-  - \bgh\s+pr\s+merge\b
-  - \bgh\s+(repo|secret|release)\b
   - scripts/(deploy|one_time_setup)\.sh
   - \bmake\s+deploy-
   - \beb\b.*\b(deploy|setenv|create|scale|swap)\b

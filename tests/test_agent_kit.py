@@ -113,19 +113,162 @@ def test_control_plane_edit_asks():
     assert guard(p, env={"GUARD_ASK_MODE": "codex"}).returncode == 2
 
 
-def test_push_asks_and_codex_defers_to_rules():
-    p = {"tool_name": "Bash", "tool_input": {"command": "git push origin feature/x"}}
-    assert json.loads(guard(p).stdout)["hookSpecificOutput"]["permissionDecision"] == "ask"
-    assert guard(p, env={"GUARD_ASK_MODE": "deny"}).returncode == 2
-    # Codex hooks can't ask: the guard lets it through and .codex/rules prompts instead.
-    assert guard(p, env={"GUARD_ASK_MODE": "codex"}).returncode == 0
+def git_in(path, *args):
+    subprocess.run(["git", "-C", str(path), *args], check=True, capture_output=True)
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A throwaway project on branch `feature` whose origin's default branch is `main`."""
+
+    git_in(tmp_path, "init", "-q", "-b", "main")
+    git_in(
+        tmp_path,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "x",
+    )
+    git_in(tmp_path, "remote", "add", "origin", "https://example.invalid/o/r.git")
+    git_in(tmp_path, "switch", "-q", "-c", "feature")
+    policy = "policy/authority.yaml" if (ROOT / "policy/authority.yaml").exists() else None
+    policy = policy or ".agent/policy.yaml"
+    (tmp_path / policy).parent.mkdir()
+    shutil.copy(ROOT / policy, tmp_path / policy)
+    return tmp_path
+
+
+def decision(repo, cmd, cwd=None, **env):
+    p = {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": str(cwd or repo)}
+    r = guard(p, env={"PROJECT_ROOT": str(repo), **env})
+    if r.returncode:
+        assert r.returncode == 2 and "BLOCKED" in r.stderr, r.stderr
+        return "deny"
+    return "ask" if r.stdout else "allow"
+
+
+AUTOMATIC = [
+    "git push",
+    "git push -u origin HEAD",
+    "git push -u origin fix/main-menu 2>&1 | tail -3",
+    "git switch -c brian/x && git add a && git commit -m 'x' && git push -u origin brian/x",
+    "git switch main && git pull && git switch -c brian/y && git push -u origin HEAD",
+    "git stash push -m main",
+    "git tag v1.0.0",
+    "git commit -am 'document .env handling; never git push origin main'",
+    "gh pr create --title 'Fix' --body 'see .env, then gh pr merge'",
+    'gh pr create --title x --body "$(cat <<\'EOF\'\nDon\'t `git push --force` to "main"; see .env\nEOF\n)"',
+    "gh pr comment 3 --body x",
+    "gh pr edit 3 --title merge",
+    "gh pr view 3 && gh pr checks 3",
+    "gh issue create --title x --body y",
+    "gh run rerun 5",
+    "gh release list",
+    "gh api repos/o/r/pulls/3/comments/9/replies -f body=done",
+    "gh api graphql -f query='query { viewer { login } }'",
+    "grep -rn 'git push origin main' docs",
+]
+ASKS = [
+    "git push origin v1.0.0",
+    "git push --tags",
+    "git push origin --delete feature",
+    "git push origin :feature",
+    "git push upstream feature",
+    "git push https://example.com/x.git feature",
+    "git push origin release/1.0",
+    "git push origin $BRANCH",
+    "git -c remote.origin.url=x push origin feature",
+    "git tag nightly && git push origin nightly",
+    "cd / && git push origin feature",
+    "git remote set-url origin https://example.com/x.git",
+    "gh pr merge 3 --auto --squash",
+    "gh pr -R o/r merge 3",
+    "gh pr review 3 --approve",
+    "gh repo edit --visibility public",
+    "gh repo delete x",
+    "gh secret set X",
+    "gh auth token",
+    "gh workflow disable ci.yml",
+    "gh release create v1",
+    "gh api -X PUT repos/o/r/pulls/3/merge",
+    "gh api repos/o/r/branches/main/protection -X DELETE",
+    "gh api repos/o/r/pulls/3/merge --method=put",
+    "gh api repos/o/r/releases -f tag_name=v1",
+    "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+    "bash -c 'gh pr merge 3'",
+]
+DENIED = [
+    "git push origin main",
+    "git push origin HEAD:refs/heads/main",
+    "git push --force-with-lease origin feature",
+    "git push -uf origin feature",
+    "git push origin +feature",
+    "git push --all",
+    "git push --no-verify",
+    "git commit -n -m x",
+    "git commit -anm x",
+    "git switch main && git push",
+    "git checkout main && git push origin HEAD",
+    "bash -c 'git push origin main'",
+    "echo $(git push origin main)",
+    "FOO=1 sudo git push origin main",
+    "git status\ngit push origin main",
+]
+
+
+@pytest.mark.parametrize(
+    ("cmd", "want"),
+    [(c, "allow") for c in AUTOMATIC] + [(c, "ask") for c in ASKS] + [(c, "deny") for c in DENIED],
+)
+def test_github_actions(repo, cmd, want):
+    assert decision(repo, cmd) == want
+
+
+def test_bare_push_follows_the_current_branch(repo):
+    """`git push` names no branch, so the guard has to look at where the repo is."""
+    assert decision(repo, "git push") == "allow"
+    assert decision(repo, "git push", GUARD_ASK_MODE="codex") == "allow"
+    git_in(repo, "config", "push.default", "upstream")
+    git_in(repo, "config", "branch.feature.merge", "refs/heads/main")
+    assert decision(repo, "git push") == "deny"
+    git_in(repo, "config", "--unset", "push.default")
+    git_in(repo, "switch", "-q", "main")
+    for cmd in ("git push", "git push origin", "git push -u origin HEAD"):
+        assert decision(repo, cmd) == "deny", cmd
+
+
+def test_origins_default_branch_is_protected(repo):
+    git_in(repo, "update-ref", "refs/remotes/origin/develop", "HEAD")
+    git_in(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop")
+    assert decision(repo, "git push origin develop") == "deny"
+
+
+def test_push_from_a_worktree_allowed_but_not_from_another_repo(repo, tmp_path_factory):
+    tree = tmp_path_factory.mktemp("wt") / "tree"
+    git_in(repo, "worktree", "add", "-q", "-b", "side", str(tree))
+    assert decision(repo, "git push -u origin HEAD", cwd=tree) == "allow"
+    other = tmp_path_factory.mktemp("other")
+    subprocess.run(["git", "init", "-q", "-b", "side", str(other)], check=True)
+    assert decision(repo, f"cd {other} && git push origin side") == "ask"
+    assert decision(other, "git -C missing push origin side") == "ask"
+
+
+def test_claude_settings_leave_pushes_to_the_guard():
+    """An ask rule beats everything, so `Bash(git push:*)` would prompt for feature branches too."""
+    cfg = json.loads((ROOT / ".claude/settings.json").read_text())
+    assert not [r for r in cfg["permissions"]["ask"] if r.startswith("Bash(git push")]
 
 
 CODEX_MUST_STOP = [
-    "sudo git push origin x",
-    "ls ~ && git push origin x",
-    "make test && git push origin x",
-    "git -C repo push origin x",
+    "sudo gh pr merge 3",
+    "ls ~ && gh pr merge 3",
+    "make test && gh pr merge 3",
+    "git push origin v1.0.0",
     "./scripts/deploy.sh prod",
 ]
 
@@ -137,7 +280,7 @@ def test_codex_mode_denies_asks_the_rules_dont_cover(cmd):
     assert guard(p, env={"GUARD_ASK_MODE": "codex"}).returncode == 2
 
 
-@pytest.mark.parametrize("cmd", ["git -C repo push origin x", "git -C a -C b tag v1"])
+@pytest.mark.parametrize("cmd", ["git -C repo push origin x", "git -C a -C b clean -fd"])
 def test_git_global_options_still_ask(cmd):
     r = guard({"tool_name": "Bash", "tool_input": {"command": cmd}})
     assert json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"] == "ask"
@@ -151,8 +294,6 @@ def test_shell_access_to_env_denied():
 
 
 ASK_SAMPLES = [
-    "git push origin feature/x",
-    "git tag v1.0.0",
     "git reset --hard",
     "git clean -fd",
     "git checkout .",
