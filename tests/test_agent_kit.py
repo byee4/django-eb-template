@@ -372,3 +372,18 @@ def test_post_edit_check_runs_under_macos_bash(tmp_path):
         check=False,
     )
     assert r.returncode == 2 and "invalid JSON" in r.stderr, r.stderr
+
+
+@pytest.mark.parametrize(("cmd", "code"), [("git push -u origin brian/x", 2), ("ls", 1)])
+def test_push_is_blocked_when_the_guard_cannot_run(tmp_path, cmd, code):
+    """Without PyYAML (python -S hides it) a push must not slip through unchecked."""
+    r = subprocess.run(
+        [sys.executable, "-S", str(GUARD)],
+        input=json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}}),
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "PROJECT_ROOT": str(tmp_path), "PYTHONPATH": ""},
+    )
+    assert r.returncode == code, r.stderr
+    assert "yaml" in r.stderr
