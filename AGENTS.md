@@ -31,11 +31,11 @@ Update `docs/codemap.md` when a module or public surface changes.
 ## Guard rails (enforced)
 The guard (`.agent/hooks/pre_tool_guard.py` + `.agent/policy.yaml`) blocks force-push, push to
 `main`, `--no-verify`, `.env` access, `eb terminate`, RDS/ECR deletion and `manage.py flush`. It
-asks a human before pushing, tagging, discarding uncommitted work, recursive deletes,
+asks a human before merging, pushing tags, discarding uncommitted work, recursive deletes,
 `scripts/deploy.sh`, `scripts/one_time_setup.sh`, `eb` deploys and changes, any `aws` command,
 `docker push`, and edits to settings, auth/allowlist, audit middleware, deployment config and the
-agent config. This holds in Claude Code's auto mode; Codex prompts via `.codex/rules/policy.rules`
-or stops.
+agent config. Commits, feature-branch pushes, PRs and comments need no approval. This holds in
+Claude Code's auto mode; Codex prompts via `.codex/rules/policy.rules` or stops.
 Deploys follow the `deploy` skill: the agent prepares and verifies; a human runs the command and
 records EB env, version label, and git SHA in the PR.
 

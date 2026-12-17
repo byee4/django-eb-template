@@ -6,7 +6,8 @@ Reads JSON on stdin in the PreToolUse format shared by Claude Code and Codex:
 or CLI flags:  --command "<shell>" | --write <path> | --read <path>
 
 Rules come from the first policy file found: policy/authority.yaml, then .agent/policy.yaml
-(key `enforcement`: deny_write_paths, ask_write_paths, deny_read_paths, deny_commands, ask_commands).
+(key `enforcement`: deny_write_paths, ask_write_paths, deny_read_paths, deny_commands, ask_commands,
+protected_branches, ask_branches). `git push` is judged by git_push.py: feature branches go through.
 
 Exit 0 = allow, 2 = deny (reason on stderr). "ask" prints a permissionDecision JSON (exit 0),
 or, when GUARD_ASK_MODE=deny (agents without an ask decision), denies with an "ask the human" reason.
@@ -26,7 +27,10 @@ import os
 import re
 import shlex
 import sys
+from functools import lru_cache
 from pathlib import Path
+
+from git_push import PushPolicy, scrub
 
 ROOT = Path(os.environ.get("PROJECT_ROOT") or Path(__file__).resolve().parents[2])
 POLICIES = [ROOT / "policy" / "authority.yaml", ROOT / ".agent" / "policy.yaml"]
@@ -35,6 +39,11 @@ AUDIT = Path(os.environ.get("GUARD_AUDIT_LOG") or ROOT / "logs" / "agent" / "aud
 PATCH_FILE = re.compile(
     r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$", re.MULTILINE
 )  # Codex apply_patch
+
+
+@lru_cache(maxsize=1)
+def read_stdin() -> str:
+    return sys.stdin.read()
 
 
 def ensure_yaml() -> None:
@@ -74,15 +83,23 @@ def match(path: str, patterns: list[str]) -> str | None:
     return None
 
 
-def decide(kind: str, value: str, pol: dict) -> tuple[str, str]:
+def decide(kind: str, value: str, pol: dict, cwd: str) -> tuple[str, str]:
     if kind == "command":
+        value = scrub(value)
+        push = PushPolicy(
+            str(ROOT),
+            pol.get("protected_branches", ["main", "master"]),
+            pol.get("ask_branches", []),
+        ).decide(value, cwd)
         for rx in pol.get("deny_commands", []):
             if re.search(rx, value):
                 return "deny", f"command matches deny rule {rx!r}"
+        if push[0] == "deny":
+            return push
         for rx in pol.get("ask_commands", []):
             if re.search(rx, value):
                 return "ask", f"command matches ask rule {rx!r}: a human must approve"
-        return "allow", ""
+        return push
     path = rel(value)
     if kind == "write":
         if m := match(path, pol.get("deny_write_paths", [])):
@@ -166,18 +183,21 @@ def main() -> int:
     ap.add_argument("--read")
     a = ap.parse_args()
     cli = any([a.command, a.write, a.read])
+    cwd = os.getcwd()
     if cli:
         checks = [
             (k, v) for k, v in (("command", a.command), ("write", a.write), ("read", a.read)) if v
         ]
     else:
-        raw = sys.stdin.read()
-        checks = checks_from_payload(json.loads(raw)) if raw.strip() else []
+        raw = read_stdin()
+        data = json.loads(raw) if raw.strip() else {}
+        checks = checks_from_payload(data)
+        cwd = data.get("cwd") or cwd
     pol = load_policy()
     codex = not cli and os.environ.get("GUARD_ASK_MODE") == "codex"
     final, reason = "allow", ""
     for kind, value in checks:
-        d, r = decide(kind, value, pol)
+        d, r = decide(kind, value, pol, cwd)
         if d == "ask" and kind == "command" and codex and codex_rules_prompt(value):
             d = "allow"  # Codex hooks can't ask; .codex/rules/policy.rules prompts instead
         if d != "allow":
@@ -222,4 +242,16 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as err:
+        # Agents ignore a crashed hook, and nothing else checks which branch a push goes to.
+        text = " ".join(sys.argv[1:]) or read_stdin()
+        if not re.search(r"\bgit\b.*\bpush\b", text, re.DOTALL):
+            raise
+        print(
+            f"BLOCKED: pre_tool_guard.py can't check this push ({err}). Ask the user to push, or to "
+            "fix the guard (it needs PyYAML: python3 -m pip install --user pyyaml).",
+            file=sys.stderr,
+        )
+        sys.exit(2)
