@@ -10,7 +10,7 @@ asgiref==3.13.0
     # via
     #   django
     #   social-auth-app-django
-certifi==2026.10.23
+certifi==2026.11.20
     # via
     #   globus-sdk
     #   requests
