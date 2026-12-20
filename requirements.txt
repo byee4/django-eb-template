@@ -40,7 +40,7 @@ django-globus-portal-framework==0.4.15
     # via django-template
 ecdsa==0.19.2
     # via python-jose
-globus-sdk==3.66.0
+globus-sdk==4.11.0
     # via django-globus-portal-framework
 gunicorn==26.2.0
     # via django-template
