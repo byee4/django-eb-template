@@ -42,7 +42,7 @@ ecdsa==0.19.2
     # via python-jose
 globus-sdk==3.66.0
     # via django-globus-portal-framework
-gunicorn==26.2.0
+gunicorn==27.0.1
     # via django-template
 h11==0.16.0 ; sys_platform != 'emscripten'
     # via httpcore2
