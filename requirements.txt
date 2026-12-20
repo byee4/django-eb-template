@@ -63,7 +63,7 @@ oauthlib==4.0.0
     # via
     #   requests-oauthlib
     #   social-auth-core
-openai==3.41.0
+openai==3.68.0
     # via django-template
 packaging==26.3
     # via django-globus-portal-framework
